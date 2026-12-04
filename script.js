@@ -1048,6 +1048,7 @@ function renderG71(cycle, index) {
 <br><br>
 
 <h4>Контур</h4>
+        <p class="contour-hint">G02/G03 доступны со второй точки. X — диаметр, R — радиус дуги.</p>
 
         <div id="points_${cycle.id}"></div>
 
@@ -2104,9 +2105,10 @@ function addPoint(cycleId) {
     }
 
     cycle.points.push({
-        motion: "G01",
+        motion: cycle.points.length === 0 ? "G00" : "G01",
         x: "",
-        z: ""
+        z: "",
+        r: ""
     });
 
     renderPoints(cycleId);
@@ -2138,62 +2140,33 @@ function renderPoints(cycleId) {
 
         row.className = "point-row";
 
+        const arc = isArc(point);
         row.innerHTML = `
-
             <span>N${index + 1}</span>
-
-            <select
-                onchange="changeMotion(
-                    ${cycleId},
-                    ${index},
-                    this.value
-                )"
-            >
-                <option value="G01"
-                    ${point.motion === "G01" ? "selected" : ""}>
-                    G01
-                </option>
-
-                <option value="G00"
-                    ${point.motion === "G00" ? "selected" : ""}>
-                    G00
-                </option>
+            <select aria-label="Перемещение N${index + 1}">
+                ${(index === 0 ? ["G01", "G00"] : ["G01", "G00", "G02", "G03"])
+                    .map(code => `<option value="${code}"${code === point.motion ? " selected" : ""}>${code}</option>`).join("")}
             </select>
-
-            <input
-                type="number"
-                step="0.001"
-                placeholder="X"
-                value="${point.x}"
-                onchange="changeX(
-                    ${cycleId},
-                    ${index},
-                    this.value
-                )"
-            >
-
-            <input
-                type="number"
-                step="0.001"
-                placeholder="Z"
-                value="${point.z}"
-                onchange="changeZ(
-                    ${cycleId},
-                    ${index},
-                    this.value
-                )"
-
-            >
-
-            <button
-                onclick="removePoint(
-                    ${cycleId},
-                    ${index}
-                )"
-            >
-                ×
-            </button>
+            <input type="number" step="any" inputmode="decimal" placeholder="X" aria-label="Диаметр X, N${index + 1}">
+            <input type="number" step="any" inputmode="decimal" placeholder="Z" aria-label="Координата Z, N${index + 1}">
+            <button type="button" aria-label="Удалить точку N${index + 1}">×</button>
+            <label class="point-radius" ${arc ? "" : "hidden"}>
+                Радиус R, мм
+                <input type="number" step="any" inputmode="decimal" placeholder="R" aria-label="Радиус R, N${index + 1}">
+            </label>
         `;
+        const select = row.querySelector("select");
+        const radius = row.querySelector(".point-radius");
+        select.addEventListener("change", () => {
+            point.motion = select.value;
+            radius.hidden = !isArc(point);
+        });
+        for (const key of ["x", "z", "r"]) {
+            const field = row.querySelector(`input[placeholder="${key.toUpperCase()}"]`);
+            field.value = point[key] ?? "";
+            field.addEventListener("input", () => { point[key] = field.value; });
+        }
+        row.querySelector("button").addEventListener("click", () => removePoint(cycleId, index));
 
         container.appendChild(row);
     });
@@ -2204,30 +2177,44 @@ function renderPoints(cycleId) {
    Изменение точки
 ========================= */
 
-function changeMotion(cycleId, index, value) {
-
-    const cycle =
-        cycles.find(c => c.id === cycleId);
-
-    cycle.points[index].motion = value;
+function isArc(point) {
+    return point.motion === "G02" || point.motion === "G03";
 }
 
-
-function changeX(cycleId, index, value) {
-
-    const cycle =
-        cycles.find(c => c.id === cycleId);
-
-    cycle.points[index].x = value;
-}
-
-
-function changeZ(cycleId, index, value) {
-
-    const cycle =
-        cycles.find(c => c.id === cycleId);
-
-    cycle.points[index].z = value;
+function validateArcContour(cycle) {
+    if (!cycle.points.some(isArc)) return "";
+    const coordinate = value => value === "" || value == null ? NaN : Number(value);
+    let p = {x: coordinate(getValue(`approachX_${cycle.id}`)), z: coordinate(getValue(`approachZ_${cycle.id}`))};
+    let zDirection = 0, xDirection = 0;
+    const typeI = cycle.points[0].z === "";
+    const direction = delta => Math.abs(delta) < 1e-7 ? 0 : Math.sign(delta);
+    for (const [i, point] of cycle.points.entries()) {
+        const q = {x: point.x === "" ? p.x : coordinate(point.x), z: point.z === "" ? p.z : coordinate(point.z)};
+        const row = `точка ${i + 1}`;
+        if (i === 0 && isArc(point)) return "в первой точке G71 можно выбрать только G00 или G01.";
+        if (point.x === "" && point.z === "") return `${row}: введите конечный X или Z либо удалите пустую точку.`;
+        if (!Number.isFinite(q.x) || !Number.isFinite(q.z) || q.x < 0) return `${row}: проверьте X, Z и координаты подвода.`;
+        if (i === 0 && point.x === "") return "укажите X в первой точке контура G71.";
+        let path = [p, q];
+        if (isArc(point)) {
+            const r = coordinate(point.r);
+            if (!Number.isFinite(r) || r === 0 || Math.abs(r) < 0.001) return `${row}: введите ненулевой радиус R (не меньше 0,001 мм по модулю).`;
+            path = FanucSim.arcPoints(p, q, r, point.motion === "G02");
+            if (!path) return `${row}: дуга не получается с этим R. Проверьте конечную точку и радиус. X задаётся в диаметрах.`;
+        }
+        if (i > 0) {
+            for (let j = 1; j < path.length; j++) {
+                const dz = direction(path[j].z - path[j - 1].z);
+                const dx = direction(path[j].x - path[j - 1].x);
+                if (dz && zDirection && dz !== zDirection) return `${row}: контур G71 не должен менять направление по Z, в том числе внутри дуги.`;
+                if (typeI && dx && xDirection && dx !== xDirection) return `${row}: G71 типа I не допускает смену направления по X. Проверьте контур и тип цикла.`;
+                if (dz) zDirection = dz;
+                if (dx) xDirection = dx;
+            }
+        }
+        p = q;
+    }
+    return "";
 }
 
 
@@ -2250,6 +2237,7 @@ function removePoint(cycleId, index) {
     }
 
     cycle.points.splice(index, 1);
+    if (isArc(cycle.points[0])) cycle.points[0].motion = "G00";
 
     renderPoints(cycleId);
 }
@@ -2357,6 +2345,22 @@ function getValue(id) {
 
 function generateProgram() {
 
+    for (const [i, op] of operations.entries()) {
+        if (op.type !== "G71") continue;
+        const error = validateArcContour(op);
+        if (error) {
+            const result = document.getElementById("result");
+            result.replaceChildren();
+            const message = document.createElement("p");
+            message.className = "program-error";
+            message.setAttribute("role", "alert");
+            message.textContent = `G71 №${i + 1}: ${error}`;
+            result.append(message);
+            result.scrollIntoView({block: "nearest"});
+            return;
+        }
+    }
+
     const programNumber =
         getValue("programNumber");
 
@@ -2373,7 +2377,6 @@ function generateProgram() {
     */
 
     let nextPQ = 1;
-    let nextN = 1;
 
 
     /*
@@ -2383,6 +2386,7 @@ function generateProgram() {
     const contourMap = new Map();
 
     cycles.forEach(cycle => {
+        if (cycle.points.length < 2) return;
 
         const pNumber = nextPQ;
         const qNumber = nextPQ + 1;
@@ -2530,6 +2534,7 @@ function generateProgram() {
 
         program += `${tool};\n`;
         program += `G90G54;\n`;
+        if (cycle.points.some(isArc)) program += "G18;\n";
         program += `G50S${maxRpm};\n`;
         program += `G96S${cuttingSpeed}M03;\n`;
 
@@ -2563,91 +2568,15 @@ function generateProgram() {
            Q ставится на последней.
         */
 
-        const firstPoint =
-            cycle.points[0];
-
-        let firstLine =
-            `G00N${nextN}`;
-
-        nextN++;
-
-
-        if (firstPoint.x !== "") {
-
-            firstLine +=
-                `X${formatCoordinate(firstPoint.x)}`;
-        }
-
-        if (firstPoint.z !== "") {
-
-            firstLine +=
-                `Z${formatCoordinate(firstPoint.z)}`;
-        }
-
-        program += firstLine + ";\n";
-
-
-        /*
-           Все промежуточные точки.
-        */
-
-        for (
-            let i = 1;
-            i < cycle.points.length - 1;
-            i++
-        ) {
-
-            const point =
-                cycle.points[i];
-
-            let line =
-                point.motion;
-
-            if (point.x !== "") {
-
-                line +=
-                    `X${formatCoordinate(point.x)}`;
-            }
-
-            if (point.z !== "") {
-
-                line +=
-                    `Z${formatCoordinate(point.z)}`;
-            }
-
+        cycle.points.forEach((point, index) => {
+            const number = index === 0 ? pNumber :
+                index === cycle.points.length - 1 ? qNumber : null;
+            let line = point.motion + (number === null ? "" : `N${number}`);
+            if (point.x !== "") line += `X${formatCoordinate(point.x)}`;
+            if (point.z !== "") line += `Z${formatCoordinate(point.z)}`;
+            if (isArc(point)) line += `R${formatDistance(point.r)}`;
             program += line + ";\n";
-        }
-
-
-        /*
-           Последняя точка.
-        */
-
-        const lastPoint =
-            cycle.points[
-                cycle.points.length - 1
-            ];
-
-        let lastLine =
-            `G01N${nextN}`;
-
-        nextN++;
-
-
-        if (lastPoint.x !== "") {
-
-            lastLine +=
-                `X${formatCoordinate(lastPoint.x)}`;
-        }
-
-        if (lastPoint.z !== "") {
-
-            lastLine +=
-                `Z${formatCoordinate(lastPoint.z)}`;
-        }
-
-        program += lastLine + ";\n";
-
+        });
 
         /*
            Если включена коррекция,
@@ -2745,6 +2674,7 @@ program += "G00G28U0W0;\n";
 
         program += `${tool};\n`;
         program += `G90G54;\n`;
+        if (cycles.find(c => String(c.id) === contourId)?.points.some(isArc)) program += "G18;\n";
         program += `G50S${maxRpm};\n`;
         program += `G96S${cuttingSpeed}M03;\n`;
 

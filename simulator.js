@@ -7,6 +7,34 @@
     const mix = (a, b, t) => ({x: lerp(a.x,b.x,t), z: lerp(a.z,b.z,t)});
     const valid = p => Number.isFinite(p.x) && Number.isFinite(p.z) && p.x >= 0;
     const same = (a,b) => Math.abs(a.x-b.x)+Math.abs(a.z-b.z)<EPS;
+    // G18 is the ordered Z–X plane; X words are diameters, R is a true radius.
+    function arcPoints(a,b,r,clockwise){
+        if(!valid(a)||!valid(b)||!Number.isFinite(r)||r===0)return null;
+        const dz=b.z-a.z, dx=(b.x-a.x)/2, length=Math.hypot(dz,dx), radius=Math.abs(r);
+        if(!Number.isFinite(length)||length<EPS||length>2*radius+EPS)return null;
+        const h=Math.sqrt(Math.max(0,(radius-length/2)*(radius+length/2)));
+        const side=(clockwise?-1:1)*(r<0?-1:1);
+        const zc=(a.z+b.z)/2-side*dx/length*h, xc=(a.x+b.x)/4+side*dz/length*h;
+        if(!Number.isFinite(zc)||!Number.isFinite(xc))return null;
+        const start=Math.atan2(a.x/2-xc,a.z-zc), end=Math.atan2(b.x/2-xc,b.z-zc);
+        const positive=v=>(v%TAU+TAU)%TAU;
+        const span=clockwise?positive(start-end):positive(end-start);
+        if(!Number.isFinite(span)||span===0)return null;
+        const dir=clockwise?-1:1, count=clamp(Math.ceil(span/(Math.PI/90)),4,180);
+        const t=Array.from({length:count-1},(_,j)=>(j+1)/count);
+        // Preserve the axial and radial extrema, even between uniform samples.
+        for(let j=0;j<4;j++){
+            const d=positive(dir*(j*Math.PI/2-start));
+            if(d>EPS&&d<span-EPS)t.push(d/span);
+        }
+        t.sort((m,n)=>m-n);
+        const points=[a,...t.map(f=>{
+            const angle=start+dir*span*f;
+            const x=2*(xc+radius*Math.sin(angle));
+            return {x:Math.abs(x)<EPS?0:x,z:zc+radius*Math.cos(angle)};
+        }),b];
+        return points.every(valid)?points:null;
+    }
     const words = line => {
         const out = {g: []};
         const clean = line.replace(/\([^)]*\)/g, "").split(";")[0].toUpperCase();
@@ -18,6 +46,7 @@
     };
     function compile(ops, program) {
         const contours = new Map(), rows = [], cuts = [], moves = [], warnings = [];
+        const contourRows = new Set();
         const ranges = [];
         let line = 1;
         const warn = (i, text) => warnings.push({i, text});
@@ -36,7 +65,11 @@
                 const c=ls.find(r=>r.w.g.includes(71)&&r.w.p!==undefined);
                 if(c){
                     const a=ls.findIndex(r=>r.w.n===c.w.p), b=ls.findIndex(r=>r.w.n===c.w.q);
-                    if(a>=0 && b>a) contours.set(c.w.p+":"+c.w.q,ls.slice(a,b+1));
+                    if(a>=0 && b>a) {
+                        const blocks=ls.slice(a,b+1);
+                        contours.set(c.w.p+":"+c.w.q,blocks);
+                        for(const row of blocks)contourRows.add(row.i);
+                    }
                 }
             }
             return {ls,op,j,name};
@@ -46,7 +79,7 @@
             let p={x:NaN,z:NaN}, motion=0, comp=false;
             const invalid = i => warn(i,name+": бракує координат або параметрів; форма після цього блока не змінена.");
             for(const {i,w} of ls){
-                if(op.type==="G71" && w.n!==undefined) continue;
+                if(contourRows.has(i)) continue;
                 if(w.g.includes(40)) comp=false;
                 if(w.g.includes(41)||w.g.includes(42)) comp=true;
                 if(w.g.includes(28)){p={x:NaN,z:NaN};continue;}
@@ -61,7 +94,11 @@
                         for(const {w:k} of contour){
                             const n={x:k.x??q.x,z:k.z??q.z};
                             if(!valid(n)){shape.length=0;break;}
-                            if(k.g.includes(1) && !same(q,n)) shape.push({a:q,b:n});
+                            if(k.g.includes(2)||k.g.includes(3)){
+                                const arc=arcPoints(q,n,k.r,k.g.includes(2));
+                                if(!arc){shape.length=0;break;}
+                                for(let j=1;j<arc.length;j++)shape.push({a:arc[j-1],b:arc[j]});
+                            } else if(k.g.includes(1) && !same(q,n)) shape.push({a:q,b:n});
                             q=n;
                         }
                         if(!shape.length){invalid(i);continue;}
@@ -452,7 +489,7 @@
         cleanup.observe(panel.closest("#content"),{childList:true,subtree:true});
         selectMode();
     }
-    const api={compile,infer,stock,mount};
+    const api={arcPoints,compile,infer,stock,mount};
     if(typeof module==="object"&&module.exports)module.exports=api;
     else root.FanucSim=api;
 })(globalThis);

@@ -129,3 +129,17 @@ h3 {
     font-size: 14px;
     resize: vertical;
 }
+
+.point-row > input, .point-row > select { min-width: 0; }
+.point-row .point-radius {
+    grid-column: 2 / -1;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 0 0 5px;
+}
+.point-row .point-radius[hidden] { display: none; }
+.point-row .point-radius input { flex: 1; min-width: 0; max-width: 130px; }
+.program-error { color: #ffd296; }
+
+.contour-hint { color: #bbcbd6; font-size: .88rem; }
