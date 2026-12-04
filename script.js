@@ -2405,7 +2405,9 @@ function generateProgram() {
        они находятся на странице.
     */
 
-    operations.forEach((operation, operationIndex) => {
+    const simOperations = [];
+    operations.forEach((operation) => {
+        const start = program.length;
 
         if (operation.type === "G71") {
 
@@ -2444,13 +2446,25 @@ function generateProgram() {
             generateThreadG76(operation);
         }
 
+        if (program.length > start) {
+            simOperations.push({
+                type: operation.type,
+                text: program.slice(start),
+                width: Number(getValue(`insertWidth_${operation.id}`)),
+                inner: getValue(`grooveSide_${operation.id}`) === "inner" ||
+                       getValue(`threadType_${operation.id}`) === "internal",
+                left: getValue(`threadDirection_${operation.id}`) === "left",
+                angle: Number(getValue(`threadAngle_${operation.id}`)),
+                chamfer: Number(getValue(`chamfer_${operation.id}`))
+            });
+        }
     });
     program += "M30;\n";
 
    
 
 
-    showResult(program);
+    showResult(program, simOperations);
 
 
     /*
@@ -3138,7 +3152,7 @@ if (threadType === "internal" && threadDirection === "left") {
    Вывод результата
 ========================= */
 
-function showResult(program) {
+function showResult(program, simOperations) {
 
     const result =
         document.getElementById("result");
@@ -3153,7 +3167,7 @@ function showResult(program) {
         <textarea
             id="programOutput"
             readonly
-        >${program}</textarea>
+        ></textarea>
 
         <button onclick="copyProgram()">
             📋 Копировать программу
@@ -3163,7 +3177,16 @@ function showResult(program) {
         <button onclick="saveNC()">
             💾 СОХРАНИТЬ NC
         </button>
+        <button type="button" id="openFanucSim">3D-симулятор</button>
+        <div id="fanucSim" hidden></div>
     `;
+    result.querySelector("#programOutput").value = program;
+    result.querySelector("#openFanucSim").addEventListener("click", () => {
+        const panel = result.querySelector("#fanucSim");
+        panel.hidden = false;
+        if (!panel.firstElementChild) FanucSim.mount(panel, simOperations, program);
+        panel.scrollIntoView({block: "start"});
+    });
 }
 
 

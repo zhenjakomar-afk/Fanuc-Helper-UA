@@ -1,0 +1,41 @@
+#openFanucSim {
+    margin: 8px;
+    padding: 9px 13px;
+    background: #00604b;
+    color: white;
+    border: 1px solid #008b6c;
+    border-radius: 7px;
+}
+#fanucSim {
+    margin-top: 18px;
+    padding: 12px;
+    border: 1px solid #3e5868;
+    border-radius: 10px;
+    color: #ecf4f8;
+    scroll-margin-top: 12px;
+}
+#fanucSim [hidden] { display: none; }
+#fanucSim h3 { margin: 0; color: #61e6bc; }
+#fanucSim .sim-note { color: #c1cfdb; font-size: .88rem; }
+#fanucSim .sim-disclaimer, #fanucSim [data-sim="status"] { color: #fbd29a; }
+#fanucSim [data-sim="status"] { font-size: .87rem; }
+#fanucSim .sim-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 8px; }
+#fanucSim .sim-picks label:not(.sim-check) { flex: 1 1 215px; min-width: 0; }
+#fanucSim input[type="number"], #fanucSim select, #fanucSim button {
+    min-height: 39px; font: inherit; color: inherit;
+    background: #101a25; border: 1px solid #4d6b7f; border-radius: 6px; padding: 5px 9px;
+}
+#fanucSim button:disabled { opacity: .45; }
+#fanucSim input[type="number"], #fanucSim select { display: block; width: 100%; margin-top: 3px; }
+#fanucSim canvas {
+    background: radial-gradient(ellipse at 47% 38%, #263a4b, #0a131f 74%);
+    border: 1px solid #40576b; border-radius: 8px; display: block;
+    width: 100%; height: clamp(220px, 53vw, 360px);
+    touch-action: none; cursor: grab;
+}
+#fanucSim canvas:active { cursor: grabbing; }
+#fanucSim .sim-view { align-items: center; }
+#fanucSim .sim-check { padding: 8px 0; }
+#fanucSim .sim-zoom { display: flex; align-items: center; gap: 8px; }
+#fanucSim input[type=range] { flex: 1; min-width: 0; }
+#fanucSim details { margin-top: 10px; }
