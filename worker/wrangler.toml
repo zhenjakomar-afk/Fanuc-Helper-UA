@@ -1,0 +1,18 @@
+name = "fanuc-helper-operator-help"
+main = "index.mjs"
+compatibility_date = "2026-12-05"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[[ratelimits]]
+name = "HELP_RATE"
+namespace_id = "6019"
+
+[ratelimits.simple]
+limit = 6
+period = 60
+
+[observability]
+enabled = false

@@ -1,0 +1,10 @@
+#fanuc-help-open {position:fixed;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:5;background:#01654f;color:#fff;border:1px solid #46c7a3;border-radius:14px;padding:11px 16px;font:inherit;cursor:pointer}
+#fanuc-help {width:min(560px,calc(100% - 24px));max-height:85dvh;overflow:auto;background:#142434;color:#f2f7fa;border:1px solid #537387;border-radius:14px;padding:16px}
+#fanuc-help::backdrop {background:#07101ac4}
+#fanuc-help textarea {display:block;width:100%;padding:9px;background:#0c1722;color:#fff;border:1px solid #648294;border-radius:6px;font:inherit}
+#fanuc-help button {background:#233e54;color:#fff;border:1px solid #648294;border-radius:6px;padding:8px 12px;font:inherit}
+#fanuc-help button:disabled {opacity:.5}
+#fanuc-help .help-controls {display:flex;gap:8px}
+#fanuc-help .help-note,#fanuc-help [data-help-status] {color:#c5d4df;font-size:.86rem}
+#fanuc-help [data-help-answer] {white-space:pre-wrap;overflow-wrap:anywhere}
+.container {padding-bottom:64px}
